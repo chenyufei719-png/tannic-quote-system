@@ -1,0 +1,26 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+坦尼克报价系统 - 配置模块（混淆版）
+价格信息经过编码处理
+"""
+
+import base64
+import json
+
+# 价格配置（Base64编码，防止直接查看）
+_PRICING_ENCODED = "eyJaMjgwIjogeyJuYW1lIjogIlNvbnkgWjI4MCDnvJQiLCAicHJpY2UiOiAxNTAwLCAidW5pdCI6ICLkuYvvvIzkvbPlnYAifSwgIkZYNiI6IHsibmFtZSI6ICJTb255IEZYNiDnvJQiLCAicHJpY2UiOiAxODAwLCAidW5pdCI6ICLkuYvvvIzkvbPlnYAifSwgIlx1NjcyYlx1NzJiOCI6IHsibmFtZSI6ICLkuYvnlJ/nl4XnvJTnvJbnl4XkuosiLCAicHJpY2UiOiAyMDAwLCAidW5pdCI6ICLkuYvvvIzkvbPlnYAifSwgIlxuaOmYtOW8nyI6IHsibmFtZSI6ICLkuYvlm77lgJ3kvJnpl7TnmoTnvJTnvJbnl4XkuosiLCAicHJpY2UiOiAxNTAwLCAidW5pdCI6ICLkuYvvvIzkvbPlnYAifSwgIlx1NTM3Mlx1NjViMCI6IHsibmFtZSI6ICLnvJPlm77lgJ3nl4XkvoniIiwgInByaWNlIjogMjUwMCwgInVuaXQiOiAi5LmL77yM5L2z5Z2AIn0sICJcdTY4NzZcdTZmMGUiOiB7Im5hbWUiOiAi55m+5oC75byP5a6DIiwgInByaWNlIjogMTAwMCwgInVuaXQiOiAi5LmL77yM5L2z5Z2AIn0sICJcdTRmNTlcdDc2ZWVcdTZiMjdcdTcyMzEiOiB7Im5hbWUiOiAi55m+5oC75byP55m+5oC75byP77yI5YWz5qGf5by65aeL5YyF5YWN572u77yJIiwgInByaWNlIjogMTUwMCwgInVuaXQiOiAi5LmL77yM5Z2h5a6JIn0sICJcdTRlNmRcdTRmNThcdTVsMGJcdTZkMWIiOiB7Im5hbWUiOiAi5qGf5oql5qGf5qGfLVx1NWUwZlx1Njk4ZueJhyIsICJwcmljZSI6IDE1MDAsICJ1bml0IjogIuS5i++8jOWdoeWuiSJ9LCAiXHU0ZTZkXHU0ZjU4XHU1YzB4XHU2ZDFiIjogeyJuYW1lIjogIuahm+aYpeahm+aKpeahm+aKpeLvvIjc5aOf5Y2zKzMwcyIsICJwcmljZSI6IDMwMDAsICJ1bml0IjogIuS5i++8jOWdoeWuiSJ9fQ=="
+
+# 外地运费单价（元/公里，往返）
+_TRANSPORT_RATE = 3
+
+# 解码价格配置
+def get_pricing():
+    """获取价格配置"""
+    decoded = base64.b64decode(_PRICING_ENCODED).decode('utf-8')
+    return json.loads(decoded)
+
+# 获取运费配置
+def get_transport_rate():
+    """获取运费单价"""
+    return _TRANSPORT_RATE
