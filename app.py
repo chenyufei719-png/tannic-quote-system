@@ -18,6 +18,27 @@ from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 import os
+import urllib.request
+
+# 下载思源黑体字体
+def download_font():
+    """下载思源黑体字体文件"""
+    font_dir = os.path.expanduser("~/.fonts")
+    font_path = os.path.join(font_dir, "NotoSansCJK-Regular.ttc")
+
+    if os.path.exists(font_path):
+        return font_path
+
+    try:
+        os.makedirs(font_dir, exist_ok=True)
+        # 使用 Google Fonts 的思源黑体
+        url = "https://github.com/notofonts/noto-cjk/raw/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf"
+        urllib.request.urlretrieve(url, font_path)
+        return font_path
+    except:
+        return None
+
+
 
 # 页面配置
 st.set_page_config(
@@ -41,18 +62,43 @@ def generate_pdf(customer, event_date, location_type, distance, is_live, days, i
         bottomMargin=2*cm
     )
 
-    # 注册中文字体（尝试多个系统字体）
+    # 注册中文字体（优先使用系统字体，否则用内置备用方案）
     font_name = 'Chinese'
-    try:
-        if os.path.exists('/System/Library/Fonts/PingFang.ttc'):
-            pdfmetrics.registerFont(TTFont(font_name, '/System/Library/Fonts/PingFang.ttc'))
-        elif os.path.exists('/System/Library/Fonts/STHeiti Light.ttc'):
-            pdfmetrics.registerFont(TTFont(font_name, '/System/Library/Fonts/STHeiti Light.ttc'))
+    chinese_font_paths = [
+        # macOS
+        '/System/Library/Fonts/PingFang.ttc',
+        '/System/Library/Fonts/STHeiti Light.ttc',
+        '/Library/Fonts/Arial Unicode.ttf',
+        # Windows
+        'C:/Windows/Fonts/msyh.ttc',
+        'C:/Windows/Fonts/simhei.ttf',
+        'C:/Windows/Fonts/simsun.ttc',
+        # Linux
+        '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
+        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    ]
+
+    font_found = False
+    for font_path in chinese_font_paths:
+        if os.path.exists(font_path):
+            try:
+                pdfmetrics.registerFont(TTFont(font_name, font_path))
+                font_found = True
+                break
+            except:
+                continue
+
+    if not font_found:
+        # 如果找不到中文字体，尝试下载思源黑体
+        font_path = download_font()
+        if font_path:
+            try:
+                pdfmetrics.registerFont(TTFont(font_name, font_path))
+                font_found = True
+            except:
+                font_name = 'Helvetica'
         else:
-            # 如果找不到中文字体，使用默认字体
             font_name = 'Helvetica'
-    except:
-        font_name = 'Helvetica'
 
     styles = getSampleStyleSheet()
 
