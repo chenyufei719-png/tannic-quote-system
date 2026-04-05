@@ -9,36 +9,9 @@ import streamlit as st
 from datetime import datetime
 import json
 from io import BytesIO
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.units import cm
-from reportlab.lib.enums import TA_CENTER, TA_LEFT
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
+from PIL import Image, ImageDraw, ImageFont
 import os
 import urllib.request
-
-# 下载思源黑体字体
-def download_font():
-    """下载思源黑体字体文件"""
-    font_dir = os.path.expanduser("~/.fonts")
-    font_path = os.path.join(font_dir, "NotoSansCJK-Regular.ttc")
-
-    if os.path.exists(font_path):
-        return font_path
-
-    try:
-        os.makedirs(font_dir, exist_ok=True)
-        # 使用 Google Fonts 的思源黑体
-        url = "https://github.com/notofonts/noto-cjk/raw/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf"
-        urllib.request.urlretrieve(url, font_path)
-        return font_path
-    except:
-        return None
-
-
 
 # 页面配置
 st.set_page_config(
@@ -49,172 +22,153 @@ st.set_page_config(
 )
 
 # 自定义样式 - 坦尼克黄黑配色
-# PDF生成函数
-def generate_pdf(customer, event_date, location_type, distance, is_live, days, items, subtotal, discount, discounted_total):
-    """生成PDF报价单"""
-    buffer = BytesIO()
-    doc = SimpleDocTemplate(
-        buffer,
-        pagesize=A4,
-        rightMargin=2*cm,
-        leftMargin=2*cm,
-        topMargin=2*cm,
-        bottomMargin=2*cm
-    )
+# 图片生成函数
+def generate_quote_image(customer, event_date, location_type, distance, is_live, days, items, subtotal, discount, discounted_total):
+    """生成报价单图片"""
 
-    # 注册中文字体（优先使用系统字体，否则用内置备用方案）
-    font_name = 'Chinese'
-    chinese_font_paths = [
-        # macOS
-        '/System/Library/Fonts/PingFang.ttc',
+    # 尝试加载系统字体
+    font_paths = [
+        '/System/Library/Fonts/PingFang.ttc',  # macOS
         '/System/Library/Fonts/STHeiti Light.ttc',
-        '/Library/Fonts/Arial Unicode.ttf',
-        # Windows
-        'C:/Windows/Fonts/msyh.ttc',
+        'C:/Windows/Fonts/msyh.ttc',  # Windows
         'C:/Windows/Fonts/simhei.ttf',
-        'C:/Windows/Fonts/simsun.ttc',
-        # Linux
-        '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
-        '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+        '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',  # Linux
     ]
 
-    font_found = False
-    for font_path in chinese_font_paths:
-        if os.path.exists(font_path):
+    font = None
+    font_bold = None
+    for fp in font_paths:
+        if os.path.exists(fp):
             try:
-                pdfmetrics.registerFont(TTFont(font_name, font_path))
-                font_found = True
+                font = ImageFont.truetype(fp, 24)
+                font_bold = ImageFont.truetype(fp, 32)
+                font_small = ImageFont.truetype(fp, 18)
+                font_title = ImageFont.truetype(fp, 48)
                 break
             except:
                 continue
 
-    if not font_found:
-        # 如果找不到中文字体，尝试下载思源黑体
-        font_path = download_font()
-        if font_path:
-            try:
-                pdfmetrics.registerFont(TTFont(font_name, font_path))
-                font_found = True
-            except:
-                font_name = 'Helvetica'
-        else:
-            font_name = 'Helvetica'
+    if font is None:
+        # 使用默认字体
+        font = ImageFont.load_default()
+        font_bold = font
+        font_small = font
+        font_title = font
 
-    styles = getSampleStyleSheet()
+    # 计算图片尺寸
+    width = 900
+    header_height = 160
+    info_height = 180
+    row_height = 50
+    footer_height = 280
 
-    # 自定义样式
-    styles.add(ParagraphStyle(
-        name='CompanyTitle',
-        fontName=font_name,
-        fontSize=24,
-        textColor=colors.HexColor('#F4C430'),
-        alignment=TA_CENTER,
-        spaceAfter=6,
-        leading=30
-    ))
+    item_count = len(items)
+    table_height = (item_count + 3) * row_height + 60  # 项目 + 合计 + 折扣(可选) + 最终报价
 
-    styles.add(ParagraphStyle(
-        name='SubTitle',
-        fontName=font_name,
-        fontSize=14,
-        textColor=colors.HexColor('#333333'),
-        alignment=TA_CENTER,
-        spaceAfter=16,
-        leading=20
-    ))
+    height = header_height + info_height + table_height + footer_height + 100
 
-    styles.add(ParagraphStyle(
-        name='SectionTitle',
-        fontName=font_name,
-        fontSize=12,
-        textColor=colors.HexColor('#F4C430'),
-        alignment=TA_LEFT,
-        spaceBefore=10,
-        spaceAfter=6,
-        leading=16,
-    ))
+    # 创建图片
+    img = Image.new('RGB', (width, height), color='white')
+    draw = ImageDraw.Draw(img)
 
-    story = []
+    # 绘制渐变背景（顶部装饰条）
+    for i in range(10):
+        draw.rectangle([(0, i*8), (width, (i+1)*8)], fill=(244, 196, 48))  # 坦尼克黄
 
     # 标题
-    story.append(Paragraph("坦尼克导摄团队", styles['CompanyTitle']))
-    story.append(Paragraph("导摄直播服务报价单", styles['SubTitle']))
-    story.append(Spacer(1, 0.5*cm))
+    draw.text((width//2, 60), "🎬 坦尼克导摄团队", font=font_title, fill=(244, 196, 48), anchor='mm')
+    draw.text((width//2, 115), "导摄直播服务报价单", font=font_bold, fill=(100, 100, 100), anchor='mm')
+
+    y = header_height + 20
+
+    # 绘制信息区域背景
+    draw.rectangle([(40, y), (width-40, y+info_height-20)], fill=(248, 249, 250), outline=(224, 224, 224), width=1)
 
     # 基本信息
-    story.append(Paragraph("基本信息", styles['SectionTitle']))
-    info_data = [
-        ['客户名称', customer],
-        ['活动日期', event_date.strftime('%Y年%m月%d日')],
-        ['活动地点', location_type + (f'（距{distance}公里）' if distance > 0 else '')],
-        ['服务类型', '直播' if is_live else '录播'],
-        ['服务天数', f'{days} 天'],
-    ]
+    info_y = y + 20
+    line_height = 32
 
-    info_table = Table(info_data, colWidths=[4*cm, 13*cm])
-    info_table.setStyle(TableStyle([
-        ('FONTNAME', (0, 0), (-1, -1), font_name),
-        ('FONTSIZE', (0, 0), (-1, -1), 11),
-        ('TEXTCOLOR', (0, 0), (-1, -1), colors.HexColor('#333333')),
-        ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#F5F5F5')),
-        ('ALIGN', (0, 0), (0, -1), 'CENTER'),
-        ('ALIGN', (1, 0), (1, -1), 'LEFT'),
-        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
-        ('TOPPADDING', (0, 0), (-1, -1), 8),
-        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E0E0E0')),
-    ]))
-    story.append(info_table)
-    story.append(Spacer(1, 0.5*cm))
+    draw.text((60, info_y), "客户名称", font=font_small, fill=(100, 100, 100))
+    draw.text((160, info_y), customer, font=font, fill=(0, 0, 0))
+    info_y += line_height
 
-    # 报价明细
-    story.append(Paragraph("报价明细", styles['SectionTitle']))
+    draw.text((60, info_y), "活动日期", font=font_small, fill=(100, 100, 100))
+    draw.text((160, info_y), event_date.strftime('%Y年%m月%d日'), font=font, fill=(0, 0, 0))
+    info_y += line_height
 
-    table_data = [['项目', '规格', '单价', '小计']]
-    for item in items:
-        table_data.append([
-            item['项目'],
-            item['规格'],
-            f"¥{item['单价']:,}",
-            f"¥{item['小计']:,}"
-        ])
+    draw.text((60, info_y), "活动地点", font=font_small, fill=(100, 100, 100))
+    location_text = location_type + (f'（距{distance}公里）' if distance > 0 else '')
+    draw.text((160, info_y), location_text, font=font, fill=(0, 0, 0))
+    info_y += line_height
+
+    draw.text((60, info_y), "服务类型", font=font_small, fill=(100, 100, 100))
+    draw.text((160, info_y), '直播' if is_live else '录播', font=font, fill=(0, 0, 0))
+    info_y += line_height
+
+    draw.text((60, info_y), "服务天数", font=font_small, fill=(100, 100, 100))
+    draw.text((160, info_y), f"{days} 天", font=font, fill=(0, 0, 0))
+
+    y = y + info_height + 20
+
+    # 绘制表格
+    col_widths = [280, 200, 150, 150]
+    col_x = [40, 320, 520, 670]
+
+    # 表头
+    draw.rectangle([(40, y), (width-40, y+row_height)], fill=(44, 44, 44))  # 深灰背景
+    headers = ['项目', '规格', '单价', '小计']
+    for i, header in enumerate(headers):
+        draw.text((col_x[i] + col_widths[i]//2, y + row_height//2), header,
+                 font=font, fill=(244, 196, 48), anchor='mm')  # 黄色文字
+
+    y += row_height
+
+    # 数据行
+    for idx, item in enumerate(items):
+        if idx % 2 == 1:
+            draw.rectangle([(40, y), (width-40, y+row_height)], fill=(248, 249, 250))  # 交替行背景
+
+        draw.text((col_x[0] + 10, y + row_height//2), item['项目'], font=font, fill=(0, 0, 0), anchor='lm')
+        draw.text((col_x[1] + 10, y + row_height//2), item['规格'], font=font, fill=(0, 0, 0), anchor='lm')
+        draw.text((col_x[2] + col_widths[2] - 10, y + row_height//2), f"¥{item['单价']:,}",
+                 font=font, fill=(0, 0, 0), anchor='rm')
+        draw.text((col_x[3] + col_widths[3] - 10, y + row_height//2), f"¥{item['小计']:,}",
+                 font=font, fill=(0, 0, 0), anchor='rm')
+
+        # 行分隔线
+        draw.line([(40, y+row_height), (width-40, y+row_height)], fill=(224, 224, 224), width=1)
+        y += row_height
 
     # 合计行
-    table_data.append(['', '', '合计', f"¥{subtotal:,}"])
+    draw.rectangle([(40, y), (width-40, y+row_height)], fill=(240, 240, 240))
+    draw.text((col_x[2] + col_widths[2] - 10, y + row_height//2), "合计",
+             font=font_bold, fill=(0, 0, 0), anchor='rm')
+    draw.text((col_x[3] + col_widths[3] - 10, y + row_height//2), f"¥{subtotal:,}",
+             font=font_bold, fill=(0, 0, 0), anchor='rm')
+    y += row_height
 
     # 折扣行
     if discount < 1:
         discount_amount = subtotal - discounted_total
-        table_data.append(['', '', f"折扣 ({discount * 10:.1f}折)", f"-¥{discount_amount:,}"])
+        draw.text((col_x[2] + col_widths[2] - 10, y + row_height//2), f"折扣 ({discount*10:.1f}折)",
+                 font=font, fill=(231, 76, 60), anchor='rm')
+        draw.text((col_x[3] + col_widths[3] - 10, y + row_height//2), f"-¥{discount_amount:,}",
+                 font=font, fill=(231, 76, 60), anchor='rm')
+        y += row_height
 
-    # 最终价格行
-    table_data.append(['', '', '最终报价', f"¥{discounted_total:,}"])
+    # 最终报价
+    draw.rectangle([(40, y), (width-40, y+row_height+10)], fill=(244, 196, 48))  # 黄色背景
+    draw.text((col_x[2] + col_widths[2] - 10, y + row_height//2 + 5), "最终报价",
+             font=font_bold, fill=(44, 44, 44), anchor='rm')
+    draw.text((col_x[3] + col_widths[3] - 10, y + row_height//2 + 5), f"¥{discounted_total:,}",
+             font=font_title, fill=(44, 44, 44), anchor='rm')
+    y += row_height + 30
 
-    items_table = Table(table_data, colWidths=[6*cm, 5*cm, 3*cm, 3*cm])
-    items_table.setStyle(TableStyle([
-        ('FONTNAME', (0, 0), (-1, -1), font_name),
-        ('FONTSIZE', (0, 0), (-1, -1), 10),
-        ('TEXTCOLOR', (0, 0), (-1, -1), colors.HexColor('#333333')),
-        ('ALIGN', (0, 0), (0, -1), 'LEFT'),
-        ('ALIGN', (2, 0), (-1, -1), 'RIGHT'),
-        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4A4A4A')),
-        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-        ('BACKGROUND', (0, -3), (-1, -3), colors.HexColor('#F5F5F5')),
-        ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#F4C430')),
-        ('TEXTCOLOR', (0, -1), (-1, -1), colors.HexColor('#2C2C2C')),
-        ('FONTNAME', (0, -1), (-1, -1), font_name),
-        ('FONTSIZE', (0, -1), (-1, -1), 12),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 10),
-        ('TOPPADDING', (0, 0), (-1, -1), 10),
-        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#E0E0E0')),
-        ('LINEABOVE', (0, -1), (-1, -1), 2, colors.HexColor('#2C2C2C')),
-    ]))
-    story.append(items_table)
-    story.append(Spacer(1, 0.5*cm))
+    # 备注说明
+    notes_y = y + 10
+    draw.text((60, notes_y), "备注说明：", font=font_bold, fill=(0, 0, 0))
+    notes_y += 35
 
-    # 备注
-    story.append(Paragraph("备注说明", styles['SectionTitle']))
     notes = [
         "1. 以上报价为含税价格",
         "2. 呼和浩特市内导播服务含转播车使用",
@@ -224,19 +178,29 @@ def generate_pdf(customer, event_date, location_type, distance, is_live, days, i
         "6. 照片直播含摄影师拍摄及直播平台使用",
         "7. 报价有效期：30天",
     ]
-    for note in notes:
-        story.append(Paragraph(note, styles['Normal']))
 
-    story.append(Spacer(1, 1*cm))
+    for note in notes:
+        draw.text((60, notes_y), note, font=font_small, fill=(100, 100, 100))
+        notes_y += 26
+
+    # 底部装饰线
+    footer_y = height - 120
+    draw.line([(40, footer_y), (width-40, footer_y)], fill=(224, 224, 224), width=2)
 
     # 联系方式
-    story.append(Paragraph("联系我们", styles['SectionTitle']))
-    story.append(Paragraph("内蒙古坦尼克文化传媒有限公司", styles['Normal']))
-    story.append(Paragraph("联系人：陈宇飞", styles['Normal']))
-    story.append(Paragraph("电话：15848120854", styles['Normal']))
-    story.append(Paragraph("地址：呼和浩特市玉泉区锡林郭勒南路恩和大厦 16 楼", styles['Normal']))
+    contact_y = footer_y + 30
+    draw.text((width//2, contact_y), "内蒙古坦尼克文化传媒有限公司",
+             font=font_bold, fill=(0, 0, 0), anchor='mm')
+    contact_y += 35
+    draw.text((width//2, contact_y), "联系人：陈宇飞    电话：15848120854",
+             font=font, fill=(100, 100, 100), anchor='mm')
+    contact_y += 30
+    draw.text((width//2, contact_y), "地址：呼和浩特市玉泉区锡林郭勒南路恩和大厦 16 楼",
+             font=font_small, fill=(100, 100, 100), anchor='mm')
 
-    doc.build(story)
+    # 保存到内存
+    buffer = BytesIO()
+    img.save(buffer, format='PNG', quality=95)
     buffer.seek(0)
     return buffer
 
@@ -670,8 +634,8 @@ if st.button("🚀 生成报价", type="primary"):
             )
 
         with col_export2:
-            # PDF导出
-            pdf_buffer = generate_pdf(
+            # 图片导出
+            img_buffer = generate_quote_image(
                 customer=customer,
                 event_date=event_date,
                 location_type=location_type,
@@ -684,10 +648,10 @@ if st.button("🚀 生成报价", type="primary"):
                 discounted_total=discounted_total
             )
             st.download_button(
-                label="📄 导出 PDF",
-                data=pdf_buffer,
-                file_name=f"坦尼克报价单_{customer}_{datetime.now().strftime('%Y%m%d')}.pdf",
-                mime="application/pdf"
+                label="🖼️ 导出图片",
+                data=img_buffer,
+                file_name=f"坦尼克报价单_{customer}_{datetime.now().strftime('%Y%m%d')}.png",
+                mime="image/png"
             )
 
         # 截图模式专用视图
@@ -876,7 +840,8 @@ if st.button("🚀 生成报价", type="primary"):
 
             st.markdown("<br><br>", unsafe_allow_html=True)
             st.info("💡 截图提示：请使用截图工具截取下方报价单，建议截取完整区域")
-            components.html(screenshot_html, height=900, scrolling=True)
+            # 设置足够大的高度确保所有内容显示
+            components.html(screenshot_html, height=1200, scrolling=True)
 
 # 页脚
 st.markdown("<br><br>", unsafe_allow_html=True)
